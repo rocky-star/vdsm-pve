@@ -155,18 +155,24 @@ encrypted `.pat` format natively:
    + 17-byte tag chunks) using libsodium
    `crypto_secretstream_xchacha20poly1305_pull` (`L294-L448`).
 
-#### Era 3 Details (November 2026 DMCA Takedown & Reversion)
+#### Era 3 Details (Plain TAR Only — PR #1411 Reversion)
 
-On 2026-11-12, Docker Hub removed the `vdsm/virtual-dsm` repository in
-response to a third-party DMCA takedown request
-([Issue #1409][issue-1409]). One hour later, [PR #1411][pr-1411]
-(`da968f8e45`, released as `v7.67`) removed `patology.py`,
-`python3-msgpack`, `python3-pysodium`, and `dissect.cstruct`, reverted
-the default URL to unencrypted `7.0.1-42218`, and updated `readme.md`
-to instruct users to upgrade inside DSM Control Panel after
-installation ([`readme.md#L240`][vdsm-readme]). [PR #1408][pr-1408]
+On 2026-11-12, [PR #1411][pr-1411] (`da968f8e45`, released as `v7.67`)
+removed `patology.py`, `python3-msgpack`, `python3-pysodium`, and
+`dissect.cstruct`, reverted the default URL to unencrypted
+`7.0.1-42218`, and updated `readme.md` to instruct users to upgrade
+inside DSM Control Panel after installation
+([`readme.md#L240`][vdsm-readme]). The PR itself contains no body or
+comment explaining why `patology.py` was dropped. [PR #1408][pr-1408]
 (which tested `7.4.1-90080` with `patology.py`) was subsequently closed
-for the same reason.
+by its author because `v7.67` had changed the default install to
+`7.0.1-42218` with in-DSM upgrades.
+
+Separately on the same day, Docker Hub removed the `vdsm/virtual-dsm`
+image repository following a third-party DMCA takedown request
+([Issue #1409][issue-1409]), while the GitHub repository itself was not
+DMCA'd. Primary sources do not establish a causal link between that
+Docker Hub takedown and the removal of `patology.py`.
 
 ### 1.4 Verified Synology VirtualDSM `.pat` Releases
 
@@ -553,7 +559,7 @@ preparation pipeline remain Linux-specific:
 | **PAT download** | `aria2c`, `wget`, `curl` | No | Easily replaced by native HTTP client (Rust/Go/Python/PowerShell) |
 | **Unencrypted `.pat` unpack** (`7.0.1-42218`) | GNU `tar` | No | Pure cross-platform TAR library |
 | **Encrypted `.pat` decrypt (Era 1)** | `scemd` (`syno_extract_system_patch`) + 7 `.so` libs + `xz` + `cpio` + `qemu-x86_64` | **Yes (hard)** | Linux x86-64 ELF binary; cannot run natively on Windows without WSL2 or a Linux container |
-| **Encrypted `.pat` decrypt (Era 2)** | `patology.py` (libsodium, msgpack, BLAKE2b, Ed25519) | **No (technically)** | 100% portable cryptographically, **but** carries DMCA / copyright-circumvention risk (see [Issue #1409][issue-1409] and [PR #1411][pr-1411]) |
+| **Encrypted `.pat` decrypt (Era 2)** | `patology.py` (libsodium, msgpack, BLAKE2b, Ed25519) | **No (technically)** | Portable cryptographically, but depends on third-party packages (`msgpack`, `pysodium`, `dissect.cstruct`) outside Python's stdlib |
 | **Boot `.bin.zip` extract** | `7z` (`7zip`) | No | Standard ZIP library |
 | **Sparse allocation & Btrfs NOCOW** | `fallocate`, `truncate`, `chattr +C`, `lsattr`, `stat -f -c %T` | Linux FS calls | Trivial on Windows (`SetEndOfFile` / sparse file); Btrfs NOCOW is Linux-only and unnecessary on NTFS |
 | **MBR partition table** | `sfdisk` (`util-linux`) | Linux CLI | Trivial to replace in ~20 lines of portable code (write disk ID `0x6f9ee2e9` at `0x1B8`, two 16-byte MBR entries at `0x1BE`/`0x1CE`, `0x55AA` at `0x1FE`) |
@@ -574,11 +580,12 @@ preparation pipeline remain Linux-specific:
    only non-trivial piece is replacing `fakeroot` + `tar` + `mke2fs -d`
    with a streaming tar-to-ext4 writer (writing MBR + ext4 directly
    from the in-memory/streamed `.txz` archives without touching NTFS).
-3. **Encrypted `.pat` policy decision**: Bootstrapping from unencrypted
+3. **Encrypted `.pat` strategy**: Bootstrapping from unencrypted
    `DSM_VirtualDSM_42218.pat` (matching `vdsm/virtual-dsm` `v7.67`)
    avoids both the Linux-only `syno_extract_system_patch` ELF binary
-   and the DMCA takedown risk that forced `vdsm/virtual-dsm` to remove
-   `patology.py` in November 2026.
+   and third-party crypto dependencies like `patology.py`, whereas
+   directly installing encrypted 7.2–7.4.1 `.pat` files requires either
+   `syno_extract_system_patch` (Linux-only) or a native decryptor.
 
 ---
 
